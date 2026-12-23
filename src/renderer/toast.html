@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>提醒</title>
+<style>
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  html,body{margin:0;padding:0;background:transparent;overflow:hidden;user-select:none}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+    color:#1a1d23;padding:10px;
+  }
+  .toast{
+    background:#fff;border-radius:14px;overflow:hidden;
+    box-shadow:0 22px 44px -16px rgba(16,24,40,.5),0 0 0 1px rgba(16,24,40,.07);
+    transition:box-shadow .2s;
+  }
+  .toast.ring{box-shadow:0 22px 44px -16px rgba(16,24,40,.5),0 0 0 2px rgba(240,169,42,.75)}
+  .top{height:3px;background:linear-gradient(90deg,#f0a92a,#e5484d)}
+  .toast.overdue .top{background:linear-gradient(90deg,#e5484d,#b3262b)}
+  .body{padding:13px 15px 10px;display:flex;gap:11px}
+  .ic{
+    width:38px;height:38px;border-radius:11px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+    background:#fff5e6;
+  }
+  .toast.overdue .ic{background:#feeceb}
+  .toast.ring .ic{animation:bellShake .55s ease-in-out infinite}
+  @keyframes bellShake{
+    0%,100%{transform:rotate(0deg)}
+    20%{transform:rotate(-10deg)}
+    40%{transform:rotate(9deg)}
+    60%{transform:rotate(-6deg)}
+    80%{transform:rotate(4deg)}
+  }
+  .ic svg{width:20px;height:20px}
+  .main{min-width:0;flex:1}
+  .t{font-size:13.5px;font-weight:680;letter-spacing:-.1px;line-height:1.35;word-break:break-all}
+  .s{font-size:12px;color:#6b7280;margin-top:4px;line-height:1.5;word-break:break-all}
+  .s b{color:#1a1d23;font-weight:600}
+  .ringbar{
+    display:none;align-items:center;gap:7px;margin:0 15px 10px;padding:6px 10px;border-radius:8px;
+    background:#fff7e8;border:1px solid #f8e2b5;color:#9a5b00;font-size:11.5px;font-weight:600;line-height:1.3;
+  }
+  .toast.ring .ringbar{display:flex}
+  .ringbar .eq{display:inline-flex;align-items:flex-end;gap:2px;height:11px;flex:0 0 auto}
+  .ringbar .eq i{display:block;width:2.5px;border-radius:2px;background:#e08a00;animation:eq .9s ease-in-out infinite}
+  .ringbar .eq i:nth-child(1){height:5px;animation-delay:0s}
+  .ringbar .eq i:nth-child(2){height:10px;animation-delay:.2s}
+  .ringbar .eq i:nth-child(3){height:7px;animation-delay:.4s}
+  @keyframes eq{0%,100%{transform:scaleY(.45)}50%{transform:scaleY(1)}}
+  .acts{display:flex;gap:7px;padding:0 15px 13px;justify-content:flex-end}
+  .acts button{
+    height:30px;padding:0 12px;border-radius:8px;font-family:inherit;font-size:12px;cursor:pointer;
+    border:1px solid #e4e7ee;background:#fff;color:#5b6270;white-space:nowrap;
+  }
+  .acts button:hover{background:#f7f8fa}
+  .acts .primary{background:#2f6bff;border-color:#2f6bff;color:#fff;font-weight:600}
+  .acts .primary:hover{background:#245ae4}
+  .acts .ok{background:#12a07c;border-color:#12a07c;color:#fff;font-weight:600}
+  .acts .ok:hover{background:#0e8a6b}
+</style>
+</head>
+<body>
+<div class="toast" id="card">
+  <div class="top"></div>
+  <div class="body">
+    <div class="ic" id="ic"></div>
+    <div class="main">
+      <div class="t" id="t"></div>
+      <div class="s" id="s"></div>
+    </div>
+  </div>
+  <div class="ringbar" id="ring">
+    <span class="eq"><i></i><i></i><i></i></span>
+    <span id="ringTx">正在响铃 · 未完成每 3 分钟再提醒</span>
+  </div>
+  <div class="acts" id="acts"></div>
+</div>
+<audio id="snd" src="../../assets/chime.wav" preload="auto"></audio>
+
+<script>
+(function () {
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let current = null;
+  let ringEndTimer = null;
+  const MAX_RING_MS = 30000;    // 每轮响铃 30 秒（约 5 遍铃声）；未点完成，主进程会每隔 3 分钟再弹再响
+  const snd = $('#snd');
+  const dbg = { plays: 0, startedAt: 0, errors: [] };
+
+  const IC_BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="#d98600" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
+  const IC_WARN = '<svg viewBox="0 0 24 24" fill="none" stroke="#d93a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.01"/></svg>';
+
+  function renderActs(p, ringing) {
+    if (!p) return;
+    const overdue = p.kind === 'overdue';
+    if (overdue) {
+      // 过期提醒：稍后（10 分钟后） / 标记完成 / 知道了（本次静音，未完成仍会按间隔再响）
+      $('#acts').innerHTML = `<button data-a="snooze">10 分钟后再提醒</button><button class="ok" data-a="done">标记完成</button><button data-a="close">知道了</button>`;
+      return;
+    }
+    // 响铃中的开始前提醒：不点「标记完成」就会每隔一会儿继续提醒，所以把「完成」放在主按钮
+    $('#acts').innerHTML = ringing
+      ? `<button data-a="close">知道了，本次静音</button><button class="ok" data-a="done">标记完成</button>`
+      : `<button data-a="snooze">10 分钟后再提醒</button><button class="primary" data-a="close">知道了</button>`;
+  }
+
+  function setRingUI(on) {
+    const n = (current && current.repeatMin) || 3;
+    $('#card').classList.toggle('ring', !!on);
+    $('#ring').classList.toggle('show', !!on);
+    $('#ringTx').textContent = on
+      ? `正在响铃 · 未完成每 ${n} 分钟再提醒`
+      : `响铃结束 · 未完成每 ${n} 分钟再提醒`;
+    renderActs(current, !!on);
+    setTimeout(measure, 30);
+  }
+
+  function stopSound() {
+    if (ringEndTimer) { clearTimeout(ringEndTimer); ringEndTimer = null; }
+    if (!snd) return;
+    try { snd.pause(); snd.currentTime = 0; } catch (e) { /* 元数据未加载完时忽略 */ }
+  }
+
+  function startSound() {
+    stopSound();
+    if (!snd) return;
+    try {
+      snd.loop = true;
+      snd.volume = 1;
+    } catch (e) {}
+    dbg.plays++;
+    dbg.startedAt = Date.now();
+    try {
+      const p = snd.play();
+      if (p && p.catch) p.catch(err => { dbg.errors.push(String((err && err.message) || err)); });
+    } catch (e) { dbg.errors.push(String(e)); }
+    ringEndTimer = setTimeout(() => {
+      ringEndTimer = null;
+      stopSound();
+      setRingUI(false);
+    }, MAX_RING_MS);
+  }
+
+  function show(p) {
+    current = p;
+    dbg.plays = 0;          // 每次弹出重新计数，便于验收当前这次提醒有没有响铃
+    const overdue = p.kind === 'overdue';
+    const ring = !!p.ring;
+    $('#card').classList.toggle('overdue', overdue);
+    $('#ic').innerHTML = overdue ? IC_WARN : IC_BELL;
+    $('#t').textContent = overdue
+      ? `已过时间还没完成：${p.title}`
+      : `${p.start} ${p.title} · ${p.minsLeft > 0 ? '还有 ' + p.minsLeft + ' 分钟' : '已到开始时间'}`;
+
+    const lines = [`<b>${esc(p.start)}–${esc(p.end)}</b>`];
+    if (p.loc) lines.push(esc(p.loc));
+    if (p.note) lines.push('备注：' + esc(p.note));
+    $('#s').innerHTML = lines.join('<br>');
+
+    setRingUI(ring);
+    if (ring) startSound(); else stopSound();
+
+    setTimeout(measure, 30);
+  }
+
+  function measure() {
+    const card = $('#card');
+    window.api.toastSize({ w: 392, h: Math.ceil(card.offsetHeight) + 20 });
+  }
+
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-a]');
+    if (!b || !current) return;
+    const a = b.dataset.a;
+    // 点任意按钮都先停铃，不等主进程回消息
+    if (a === 'snooze' || a === 'close' || a === 'done') { stopSound(); if (ringEndTimer) { clearTimeout(ringEndTimer); ringEndTimer = null; } }
+    if (a === 'snooze') window.api.toastSnooze(current.key, 10);
+    else if (a === 'done') window.api.toastDone({ key: current.key, id: current.id, date: current.date });
+    else window.api.toastClose();
+  });
+
+  window.api.onToast(show);
+  window.api.onToastStop(() => { stopSound(); if (ringEndTimer) { clearTimeout(ringEndTimer); ringEndTimer = null; } setRingUI(false); });
+  window.addEventListener('beforeunload', stopSound);
+
+  // 调试/验收用：读取当前铃声与音频状态
+  window.__ringState = () => ({
+    ring: !!(current && current.ring),
+    key: current ? current.key : null,
+    kind: current ? current.kind : null,
+    repeatMin: current ? current.repeatMin : null,
+    uiRinging: $('#card').classList.contains('ring'),
+    ringBarShown: getComputedStyle($('#ring')).display !== 'none',
+    timer: !!ringEndTimer,
+    plays: dbg.plays,
+    startedAt: dbg.startedAt,
+    errors: dbg.errors.slice(),
+    hasAudio: !!snd,
+    paused: snd ? snd.paused : null,
+    muted: snd ? snd.muted : null,
+    loop: snd ? snd.loop : null,
+    currentTime: snd ? Number(snd.currentTime.toFixed(3)) : 0,
+    duration: snd && isFinite(snd.duration) ? Number(snd.duration.toFixed(2)) : null,
+    readyState: snd ? snd.readyState : null,
+    audioError: snd && snd.error ? snd.error.code : null,
+    src: snd ? snd.currentSrc : ''
+  });
+})();
+</script>
+</body>
+</html>

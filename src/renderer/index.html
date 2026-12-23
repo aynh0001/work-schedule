@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>工作日程</title>
+<link rel="stylesheet" href="main.css">
+</head>
+<body>
+<div class="window">
+  <!-- 标题栏 -->
+  <div class="titlebar">
+    <div class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
+    <div class="tb-title">工作日程 — WorkNote</div>
+    <div class="tb-right">
+      <span class="ok">提醒开启</span>
+      <button class="tb-btn" id="btnSettings" title="设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>设置</button>
+      <div class="wbtn" id="wMin" title="最小化">–</div>
+      <div class="wbtn" id="wMax" title="最大化 / 还原">▢</div>
+      <div class="wbtn close" id="wClose" title="隐藏到托盘">✕</div>
+    </div>
+  </div>
+
+  <div class="app">
+    <!-- 左侧 -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo">日</div>
+        <div>
+          <div class="b-name">工作日程</div>
+          <div class="b-sub">WorkNote</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <div class="nav-label">视图</div>
+        <div class="nav-item active" data-view="today">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+          今天 <b id="n-today">0</b>
+        </div>
+        <div class="nav-item" data-view="month">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></svg>
+          月历
+        </div>
+        <div class="nav-item" data-view="all">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
+          全部安排 <b id="n-all">0</b>
+        </div>
+        <div class="nav-item" data-view="done">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+          已完成 <b id="n-done">0</b>
+        </div>
+        <div class="nav-item" data-view="overdue">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>
+          已过期 <b class="red" id="n-overdue">0</b>
+        </div>
+      </nav>
+
+      <div class="week-card">
+        <div class="t">本周进度</div>
+        <div class="week-bar" id="weekBar"></div>
+        <div class="week-legend" id="weekLegend"></div>
+      </div>
+    </aside>
+
+    <!-- 中间 -->
+    <main class="main">
+      <div class="main-head">
+        <div class="mh-top">
+          <div>
+            <h1 id="hTitle">今天</h1>
+            <div class="mh-sub" id="hSub"></div>
+          </div>
+          <div class="mh-actions">
+            <div class="search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5" stroke-linecap="round"/></svg>
+              <input id="search" placeholder="搜索工作内容…">
+            </div>
+            <div class="seg">
+              <button data-view="today" class="on" id="segDay">日</button>
+              <button data-view="month" id="segMonth">月</button>
+            </div>
+            <button class="btn-primary" id="btnNew">＋ 新增安排</button>
+          </div>
+        </div>
+        <div id="todayTools"></div>
+      </div>
+      <div class="main-body" id="mainBody"></div>
+    </main>
+
+    <!-- 右侧 -->
+    <aside class="rail">
+      <div class="rail-h"><span class="t">快速记录</span><span class="tag">收到通知先记下</span></div>
+      <div class="rail-hint">日期 + 起止时间 + 做什么，三行搞定，到点自动提醒你。</div>
+
+      <div class="form" id="quickForm">
+        <div class="field">
+          <label>日期</label>
+          <input class="inp" type="text" id="q-date" placeholder="2026-12-15">
+        </div>
+        <div class="row2">
+          <div class="field"><label>开始</label><input class="inp" type="text" id="q-start" placeholder="14:00"></div>
+          <div class="field"><label>结束</label><input class="inp" type="text" id="q-end" placeholder="16:00"></div>
+        </div>
+        <div class="field">
+          <label>要做什么</label>
+          <textarea class="inp" id="q-title" placeholder="例：机房值班，检查 UPS 与空调"></textarea>
+        </div>
+        <div class="field">
+          <label>地点 / 联系人</label>
+          <input class="inp" id="q-loc" placeholder="例：B 区机房 · 王工">
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>提醒</label>
+            <select class="inp" id="q-remind">
+              <option value="30">提前 30 分钟</option>
+              <option value="60">提前 1 小时</option>
+              <option value="15">提前 15 分钟</option>
+              <option value="120">提前 2 小时</option>
+              <option value="0">不提醒</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>类型</label>
+            <select class="inp" id="q-type">
+              <option>值班</option>
+              <option>会议</option>
+              <option>现场支持</option>
+              <option>对接沟通</option>
+              <option>其他</option>
+            </select>
+          </div>
+        </div>
+        <label class="sound-row" id="q-soundRow" for="q-sound">
+          <span class="sr-main">
+            <span class="sr-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>声音提醒</span>
+            <span class="sr-s" id="q-soundHint">开始前 30 分钟响铃，未完成每 3 分钟再提醒</span>
+          </span>
+          <input type="checkbox" id="q-sound" checked>
+          <span class="sr-slider"></span>
+        </label>
+        <button class="btn-save" id="quickSave">保存到日程</button>
+        <div class="tip">保存后自动插入当天时间轴；若与其他安排时间重叠，会先提示你确认。</div>
+      </div>
+
+      <div class="rail-sec">桌面便签</div>
+      <div class="note-card">
+        <div class="nc-l">
+          <div class="nc-t" id="noteCardTitle">桌面便签</div>
+          <div class="nc-s" id="noteState">显示中 · 贴在桌面右侧</div>
+        </div>
+        <button id="noteToggle">隐藏</button>
+      </div>
+      <div class="note-card" id="demoCard">
+        <div class="nc-l">
+          <div class="nc-t">示例数据</div>
+          <div class="nc-s">首次启动自带的演示安排</div>
+        </div>
+        <button id="clearDemo">清空</button>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- 新增 / 编辑弹窗 -->
+<div class="mask hidden" id="mask">
+  <div class="dialog">
+    <div class="dg-head">
+      <span class="t" id="dgTitle">新增工作安排</span>
+      <span class="x" id="dgClose">✕</span>
+    </div>
+    <div class="dg-body">
+      <div class="row2">
+        <div class="field"><label>日期</label><input class="inp" type="text" id="d-date" placeholder="2026-12-15"></div>
+        <div class="field"><label>提醒</label>
+          <select class="inp" id="d-remind">
+            <option value="30">提前 30 分钟</option>
+            <option value="60">提前 1 小时</option>
+            <option value="15">提前 15 分钟</option>
+            <option value="120">提前 2 小时</option>
+            <option value="0">不提醒</option>
+          </select>
+        </div>
+      </div>
+      <label class="sound-row" id="d-soundRow" for="d-sound">
+        <span class="sr-main">
+          <span class="sr-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>声音提醒</span>
+          <span class="sr-s" id="d-soundHint">开始前 30 分钟响铃，未完成每 3 分钟再提醒</span>
+        </span>
+        <input type="checkbox" id="d-sound" checked>
+        <span class="sr-slider"></span>
+      </label>
+      <div class="row2">
+        <div class="field"><label>开始时间</label><input class="inp" type="text" id="d-start" placeholder="14:00"></div>
+        <div class="field"><label>结束时间</label><input class="inp" type="text" id="d-end" placeholder="16:00"></div>
+      </div>
+      <div class="field"><label>工作内容</label><input class="inp" id="d-title" placeholder="例：现场支持，处理交换机告警"></div>
+      <div class="field"><label>地点 / 联系人</label><input class="inp" id="d-loc" placeholder="例：客户机房 · 李工 138****0000"></div>
+      <div class="row2">
+        <div class="field"><label>类型</label>
+          <select class="inp" id="d-type">
+            <option>值班</option><option>会议</option><option>现场支持</option><option>对接沟通</option><option>其他</option>
+          </select>
+        </div>
+        <div class="field"><label>重复</label>
+          <select class="inp" id="d-repeat">
+            <option value="none">不重复</option>
+            <option value="daily">每天</option>
+            <option value="weekly">每周</option>
+            <option value="monthly">每月</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>备注</label><textarea class="inp" id="d-note" placeholder="需要带的东西、注意事项…"></textarea></div>
+      <div class="conflict hidden" id="conflict">
+        <span class="ic">⚠</span>
+        <div id="conflictTx"></div>
+      </div>
+      <div class="dg-err" id="dgErr"></div>
+    </div>
+    <div class="dg-foot">
+      <button class="btn-danger hidden" id="dgDelete">删除这条</button>
+      <span style="flex:1"></span>
+      <button class="btn-ghost" id="dgCancel">取消</button>
+      <button class="btn-primary" id="dgSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 设置弹窗 -->
+<div class="mask hidden" id="setMask">
+  <div class="dialog">
+    <div class="dg-head">
+      <span class="t">设置</span>
+      <span class="x" id="setClose">✕</span>
+    </div>
+    <div class="dg-body">
+      <div class="set-sec">桌面便签</div>
+      <div class="set-row">
+        <div>
+          <div class="st">显示桌面便签</div>
+          <div class="ss">关闭后便签不出现在桌面；仍可通过托盘或这里重新显示</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="setNoteVisible"><span class="slider"></span></label>
+      </div>
+      <div class="set-row">
+        <div>
+          <div class="st">便签置顶</div>
+          <div class="ss">开启后便签始终在其他窗口前面；关闭后普通窗口会盖住它</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="setNoteTop"><span class="slider"></span></label>
+      </div>
+      <div class="set-sec">启动</div>
+      <div class="set-row">
+        <div>
+          <div class="st">开机自动启动</div>
+          <div class="ss">登录桌面后自动运行并显示便签，不用手动打开</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="setAutoStart"><span class="slider"></span></label>
+      </div>
+      <div class="set-tip" id="setTip"></div>
+    </div>
+    <div class="dg-foot">
+      <span style="flex:1"></span>
+      <button class="btn-primary" id="setDone">完成</button>
+    </div>
+  </div>
+</div>
+
+<script src="common.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

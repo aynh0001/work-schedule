@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>桌面便签</title>
+<style>
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  html,body{margin:0;padding:0;background:transparent;overflow:hidden;user-select:none}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+    padding:0;color:var(--ink);
+
+    /* ===== 便签配色：默认「雾蓝」===== */
+    --paper:linear-gradient(168deg,#fbfdff 0%,#eef6ff 52%,#e3f0ff 100%);
+    --shadow-rgb:24,52,92;
+    --ink:#1b3350;
+    --ink-strong:#152f4d;
+    --muted:#6f8cab;
+    --faint:#a9c3de;
+    --accent:#2a7fd4;
+    --accent-rgb:42,127,212;
+    --accent-hover:#1f6cbb;
+    --time:#2b7cc9;
+    --rule-rgb:60,110,170;
+    --ck-border:#9dbcdc;
+    --check:#7fa8d4;
+    --input-bg:rgba(255,255,255,.78);
+    --bar-bg:linear-gradient(180deg,#f4faff,#dcecff);
+    --row-now:rgba(255,255,255,.86);
+    --row-late:rgba(255,240,240,.72);
+  }
+  body[data-theme="mint"]{
+    --paper:linear-gradient(168deg,#f8fffc 0%,#e9faf3 52%,#dbf3ea 100%);
+    --shadow-rgb:18,66,52;
+    --ink:#143c32;
+    --ink-strong:#113a2f;
+    --muted:#699488;
+    --faint:#9cc8b7;
+    --accent:#0f9b8a;
+    --accent-rgb:15,155,138;
+    --accent-hover:#0c8476;
+    --time:#0f8f80;
+    --rule-rgb:40,120,100;
+    --ck-border:#92c9b7;
+    --check:#6fb8a2;
+    --input-bg:rgba(255,255,255,.78);
+    --bar-bg:linear-gradient(180deg,#f2fdf9,#d6f2e7);
+    --row-now:rgba(255,255,255,.86);
+    --row-late:rgba(255,240,240,.72);
+  }
+  body[data-theme="sakura"]{
+    --paper:linear-gradient(168deg,#fffbfc 0%,#fff0f4 52%,#ffe6ee 100%);
+    --shadow-rgb:86,36,54;
+    --ink:#4a2532;
+    --ink-strong:#4f2434;
+    --muted:#a67888;
+    --faint:#e0b3c1;
+    --accent:#d6537f;
+    --accent-rgb:214,83,127;
+    --accent-hover:#bf426d;
+    --time:#c94d78;
+    --rule-rgb:170,90,115;
+    --ck-border:#dba9ba;
+    --check:#cf8ca3;
+    --input-bg:rgba(255,255,255,.78);
+    --bar-bg:linear-gradient(180deg,#fff6f9,#ffe0ea);
+    --row-now:rgba(255,255,255,.86);
+    --row-late:rgba(255,240,240,.72);
+  }
+  body[data-theme="sun"]{
+    --paper:linear-gradient(168deg,#fffbe0 0%,#fff4bd 50%,#ffefae 100%);
+    --shadow-rgb:60,48,10;
+    --ink:#3d3512;
+    --ink-strong:#4a3d12;
+    --muted:#a08a3f;
+    --faint:#c3ae63;
+    --accent:#d98600;
+    --accent-rgb:217,134,0;
+    --accent-hover:#c47a00;
+    --time:#8a7530;
+    --rule-rgb:150,130,60;
+    --ck-border:#b8a55f;
+    --check:#b8a55f;
+    --input-bg:rgba(255,255,255,.72);
+    --bar-bg:linear-gradient(180deg,#fff7cc,#ffeaa0);
+    --row-now:rgba(255,255,255,.82);
+    --row-late:rgba(255,240,240,.72);
+  }
+  button{font-family:inherit}
+
+  /* ===== 便签主体：无边框，只留柔和纸面 ===== */
+  .wrap{position:relative}
+  .note{
+    position:relative;background:var(--paper);
+    border-radius:22px;
+    padding:16px 14px 10px;
+  }
+  .pin{
+    position:absolute;left:50%;top:4px;transform:translateX(-50%);
+    width:16px;height:16px;border-radius:50%;
+    background:radial-gradient(circle at 34% 30%,#ff9a9a,#d93a3f 72%);
+    box-shadow:0 3px 6px rgba(150,30,35,.38);
+  }
+  .pin::after{
+    content:"";position:absolute;left:50%;top:13px;transform:translateX(-50%);
+    width:2px;height:7px;background:linear-gradient(rgba(var(--shadow-rgb),.45),rgba(var(--shadow-rgb),0));
+  }
+
+  .note-head{display:flex;align-items:flex-start;gap:8px;cursor:grab}
+  .nh-date{font-size:16px;font-weight:700;color:var(--ink-strong);letter-spacing:-.2px}
+  .nh-date span{font-size:12px;font-weight:600;color:var(--muted);margin-left:5px}
+  .nh-meta{font-size:11.5px;color:var(--muted);margin-top:3px}
+  .nh-acts{margin-left:auto;display:flex;gap:2px}
+  .nh-acts button{
+    width:24px;height:24px;border:0;border-radius:8px;background:transparent;
+    display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted);
+    cursor:pointer;font-weight:600;line-height:1;padding:0;transition:background .15s,color .15s;
+  }
+  .nh-acts button:hover{background:rgba(255,255,255,.7);color:var(--ink-strong)}
+  .nh-acts button svg{width:14px;height:14px;display:block}
+  .nh-acts button#btnTop{color:var(--faint)}
+  .nh-acts button#btnTop.on{color:var(--accent);background:rgba(var(--accent-rgb),.1)}
+
+  /* ===== 待办列表 ===== */
+  .note-list{list-style:none;margin:10px 0 0;padding:0}
+  .note-list li{
+    display:flex;align-items:flex-start;gap:8px;padding:7px 8px;border-radius:12px;position:relative;
+  }
+  .note-list li:hover{background:rgba(255,255,255,.55)}
+  .ck{
+    width:14px;height:14px;border-radius:4px;border:1.5px solid var(--ck-border);background:rgba(255,255,255,.7);
+    flex:0 0 auto;margin-top:3px;position:relative;cursor:pointer;padding:0;
+  }
+  .ck:hover{border-color:var(--accent)}
+  .li-when{flex:0 0 74px;display:flex;flex-direction:column;gap:1px;margin-top:0}
+  .li-time{font-size:11.5px;font-weight:700;color:var(--time);font-variant-numeric:tabular-nums;line-height:1.35}
+  .li-date{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.3}
+  .li-main{min-width:0;flex:1;cursor:pointer}
+  .li-tx{font-size:12.5px;color:var(--ink);line-height:1.4;font-weight:600;word-break:break-all}
+  .li-sub{
+    display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);
+    margin-top:3px;min-width:0;
+  }
+  .li-sub svg{width:11px;height:11px;flex:0 0 auto;opacity:.8}
+  .li-sub span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .li-badge{margin-left:auto;font-size:10px;font-weight:700;padding:1px 6px;border-radius:20px;flex:0 0 auto;margin-top:2px;white-space:nowrap}
+  .note-list li.done{opacity:.5}
+  .note-list li.done .li-tx{text-decoration:line-through;text-decoration-color:var(--ck-border)}
+  .note-list li.done .ck{background:var(--check);border-color:var(--check)}
+  .note-list li.done .ck::after{content:"";position:absolute;left:3px;top:0;width:4px;height:8px;border:solid #fff;border-width:0 1.6px 1.6px 0;transform:rotate(42deg)}
+  .note-list li.now{background:var(--row-now)}
+  .note-list li.now .li-badge{background:#d98600;color:#fff}
+  .note-list li.late{background:var(--row-late)}
+  .note-list li.late .li-time{color:#c0393e}
+  .note-list li.late .li-badge{background:#d93a3f;color:#fff}
+  .empty{padding:14px 6px;font-size:12px;color:var(--muted);line-height:1.6}
+
+  /* ===== 快速记一条（无外框，直接嵌在纸面上） ===== */
+  .add{margin-top:6px;display:flex;flex-direction:column;gap:6px;padding:4px 4px 2px}
+  .add-row{display:flex;align-items:center;gap:5px}
+  .add input{
+    height:28px;border:1px solid rgba(var(--rule-rgb),.22);border-radius:9px;background:var(--input-bg);
+    font:inherit;font-size:11.5px;color:var(--ink);padding:0 7px;outline:none;min-width:0;
+  }
+  .add input:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(var(--accent-rgb),.14)}
+  .add input.t{width:50px;text-align:center;font-variant-numeric:tabular-nums}
+  .add input.d{width:112px;padding:0 5px;font-variant-numeric:tabular-nums}
+  .add input.title{flex:1}
+  .add .sep{font-size:10.5px;color:var(--muted);flex:0 0 auto}
+  .add .go{
+    height:28px;padding:0 11px;border:0;border-radius:9px;background:var(--accent);color:#fff;font-size:11.5px;
+    font-weight:700;cursor:pointer;flex:0 0 auto;
+  }
+  .add .go:hover{background:var(--accent-hover)}
+  .add .cancel{
+    height:28px;padding:0 8px;border:0;border-radius:9px;background:transparent;
+    color:var(--muted);font-size:11.5px;cursor:pointer;flex:0 0 auto;
+  }
+  .add .cancel:hover{color:var(--ink-strong);background:rgba(255,255,255,.5)}
+  .add-hint{font-size:10.5px;color:#c0393e;min-height:0;display:none;line-height:1.5}
+  .add-hint.show{display:block}
+
+  .note-add{
+    margin-top:4px;display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;
+    border-radius:10px;background:transparent;
+    font-size:12px;font-weight:600;color:var(--accent);cursor:pointer;
+  }
+  .note-add:hover{background:rgba(255,255,255,.55)}
+  .note-foot{
+    margin-top:2px;padding:4px 8px 2px;
+    font-size:10.5px;color:var(--muted);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none;
+  }
+
+  /* ===== 收起后的小条 ===== */
+  .bar{
+    display:none;align-items:center;gap:8px;height:40px;padding:0 14px;cursor:grab;
+    background:var(--bar-bg);
+    border-radius:20px;
+  }
+  .bar .dot{width:8px;height:8px;border-radius:50%;background:#12a07c;flex:0 0 auto}
+  .bar .dot.warn{background:#d93a3f}
+  .bar .dot.now{background:#e08a00}
+  .bar .tx{font-size:12px;font-weight:650;color:var(--ink-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar .tx b{font-variant-numeric:tabular-nums}
+  .bar .ex{margin-left:auto;font-size:11px;color:var(--muted);flex:0 0 auto;display:flex;align-items:center;gap:3px}
+  .note-head.dragging,.bar.dragging,#note.dragging,#note.dragging *{cursor:grabbing}
+  body.collapsed{padding:0}
+  body.collapsed .note{display:none}
+  body.collapsed .bar{display:flex}
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <!-- 展开的便签 -->
+  <div class="note" id="note">
+    <div class="pin"></div>
+    <div class="note-head">
+      <div class="nh-main">
+        <div class="nh-date" id="date"></div>
+        <div class="nh-meta" id="meta"></div>
+      </div>
+      <div class="nh-acts">
+        <button id="btnTop" title="便签置顶"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+        <button id="btnTheme" title="换便签颜色"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.12a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C22 6.01 17.46 2 12 2z"/><circle cx="7.5" cy="11.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="10.5" cy="7.3" r="1.1" fill="currentColor" stroke="none"/><circle cx="15" cy="7.3" r="1.1" fill="currentColor" stroke="none"/></svg></button>
+        <button id="btnAdd" title="记一条待办">＋</button>
+        <button id="btnCollapse" title="收起成小条（点小条可展开）">–</button>
+        <button id="btnMain" title="打开主窗口"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+      </div>
+    </div>
+    <ul class="note-list" id="list"></ul>
+
+    <div class="add" id="addBox" style="display:none">
+      <div class="add-row">
+        <input class="d" type="date" id="a-date">
+        <input class="t" id="a-start" placeholder="开始" maxlength="5">
+        <span class="sep">到</span>
+        <input class="t" id="a-end" placeholder="结束" maxlength="5">
+      </div>
+      <div class="add-row">
+        <input class="title" id="a-title" placeholder="做什么？例：现场支持，处理交换机告警" maxlength="40">
+      </div>
+      <div class="add-row">
+        <input class="title" id="a-loc" placeholder="联系人 / 地点（如：B 区机房 · 王工）" maxlength="40" style="flex:1">
+        <button class="cancel" id="a-cancel">取消</button>
+        <button class="go" id="a-save">记下</button>
+      </div>
+      <div class="add-hint" id="a-hint"></div>
+    </div>
+
+    <div class="note-add" id="addToggle">＋ 记一条待办</div>
+    <div class="note-foot" id="foot"></div>
+  </div>
+
+  <!-- 收起后的小条 -->
+  <div class="bar" id="bar" title="点击展开便签">
+    <span class="dot" id="barDot"></span>
+    <span class="tx" id="barTx"></span>
+    <span class="ex">展开 ▸</span>
+  </div>
+</div>
+
+<script src="common.js"></script>
+<script src="note.js"></script>
+</body>
+</html>

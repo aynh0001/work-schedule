@@ -1,0 +1,21 @@
+{
+  "name": "work-schedule",
+  "productName": "工作日程",
+  "version": "1.0.0",
+  "description": "记录某天几点到几点做什么：桌面便签 + 到点提醒 + 时间轴",
+  "main": "src/main.js",
+  "desktopName": "work-schedule.desktop",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "start:linux": "electron . --no-sandbox --disable-gpu",
+    "shots": "electron scripts/shot.js",
+    "install:linux": "bash scripts/install-linux.sh",
+    "uninstall:linux": "bash scripts/install-linux.sh --uninstall",
+    "test:unit": "node scripts/unit-test.js",
+    "test": "node scripts/unit-test.js && electron scripts/e2e-test.js --no-sandbox --disable-gpu"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0"
+  }
+}
