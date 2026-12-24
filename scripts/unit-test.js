@@ -28,6 +28,7 @@ eq('首次运行带 10 条示例', st.data.events.length, 10);
 eq('默认便签配色 mist', st.data.settings.noteTheme, 'mist');
 eq('默认便签可见', st.data.settings.noteVisible, true);
 check('示例任务默认开启声音提醒', st.data.events.length === 10 && st.data.events.every(e => e.sound === true));
+check('示例任务默认声音提醒提前 30 分钟', st.data.events.length === 10 && st.data.events.every(e => e.soundLead === 30));
 st.save();
 check('保存后 data.json 存在', fs.existsSync(file));
 check('保存后无 .tmp 残留', !fs.existsSync(file + '.tmp'));

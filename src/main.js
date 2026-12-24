@@ -15,7 +15,8 @@ let dragState = null;          // 窗口拖动中：{ win, x, y, lx, ly }
 
 const NOTE_W = 352;
 const TOAST_W = 392;
-const SOUND_LEAD_MIN = 30;        // 声音提醒从开始前 30 分钟开始
+const SOUND_LEAD_MIN = 30;        // 声音提醒默认从开始前 30 分钟开始（每条任务可用 soundLead 单独设置）
+const SOUND_LEAD_MAX = 1440;      // 声音提前量最多 24 小时
 const SOUND_REPEAT_MIN = 3;       // 没点「完成」时，每隔 3 分钟再次响铃提醒
 const SOUND_REPEAT_MS = SOUND_REPEAT_MIN * 60000;
 const RING_DURATION_MS = 30000;   // 每次响铃持续 30 秒（约 5 遍铃声），然后安静等下一轮
@@ -275,6 +276,13 @@ function notify(title, body, onClick) {
   } catch (e) { /* 某些 Linux 环境无通知服务，静默失败，弹窗仍然生效 */ }
 }
 
+/* 每条任务的声音提醒提前分钟数：老数据 / 非法值一律按默认 30 分钟处理 */
+function soundLeadOf(ev) {
+  const n = Math.round(Number(ev && ev.soundLead));
+  if (!Number.isFinite(n) || n <= 0) return SOUND_LEAD_MIN;
+  return Math.min(SOUND_LEAD_MAX, n);
+}
+
 /* ================= 提醒调度 ================= */
 function fire(key, ev, d, kind) {
   store.data.fired[key] = Date.now();
@@ -283,13 +291,13 @@ function fire(key, ev, d, kind) {
   const now = Date.now();
   const startMs = new Date(d + 'T' + ev.start + ':00').getTime();
   const minsLeft = Math.max(0, Math.round((startMs - now) / 60000));
-  // 是否响铃：任务开启了声音提醒，并且已经进入「开始前 30 分钟」；过期未完成提醒也会响
-  const ring = ev.sound !== false && (kind === 'overdue' || now >= startMs - SOUND_LEAD_MIN * 60000);
+  // 是否响铃：任务开启了声音提醒，并且已经进入它设置的「开始前 soundLead 分钟」窗口；过期未完成提醒也会响
+  const ring = ev.sound !== false && (kind === 'overdue' || now >= startMs - soundLeadOf(ev) * 60000);
   const payload = {
     key, kind, id: ev.id, date: d,
     start: ev.start, end: ev.end, title: ev.title, loc: ev.loc || '',
     note: ev.note || '', type: ev.type || '其他', remind: ev.remind || 0, minsLeft,
-    sound: ev.sound !== false, ring, repeatMin: SOUND_REPEAT_MIN
+    sound: ev.sound !== false, soundLead: soundLeadOf(ev), ring, repeatMin: SOUND_REPEAT_MIN
   };
   const body = [ev.loc, ev.note].filter(Boolean).join(' · ') || '点开查看详情';
   if (kind === 'before') {
@@ -337,7 +345,8 @@ function checkReminders() {
       const lateKey = key + '|late';
       const soundKey = key + '|sound';
       const beforeDue = start - ev.remind * 60000;
-      const soundDue = start - SOUND_LEAD_MIN * 60000;   // 开始前 30 分钟
+      const soundLead = soundLeadOf(ev);
+      const soundDue = start - soundLead * 60000;   // 每条任务自己的开始前提前量（默认 30 分钟）
       const soundOn = ev.sound !== false;
       // 未点完成 → 排下一轮提醒（map 里存的是下次允许响铃的时间戳；超过 limit 就不再排）
       const armNext = (map, k, limit) => {
@@ -464,19 +473,22 @@ function registerIpc() {
   ipcMain.handle('db:save', (e, ev) => {
     const list = store.data.events;
     const now = Date.now();
-    // 声音提醒开关：老数据没有这个字段时按“开启”处理；新保存的统一存成布尔值
+    // 声音提醒开关与提前量：老数据没有字段时按“开启 / 30 分钟”处理；新保存的统一规范化
     const patch = Object.assign({}, ev);
     if ('sound' in patch) patch.sound = patch.sound !== false;
+    if ('soundLead' in patch) patch.soundLead = soundLeadOf({ soundLead: patch.soundLead });
     if (ev.id) {
       const i = list.findIndex(x => x.id === ev.id);
       if (i >= 0) {
         const merged = Object.assign({}, list[i], patch, { updatedAt: now });
         if (merged.sound === undefined) merged.sound = true;
+        merged.soundLead = soundLeadOf(merged);
         delete merged.demo; // 用户改过的示例数据就归自己了，清空示例时不再删掉
         list[i] = merged;
       } else {
         const rec = Object.assign({ doneDates: [], createdAt: now }, patch, { updatedAt: now });
         rec.sound = rec.sound !== false;
+        rec.soundLead = soundLeadOf(rec);
         list.push(rec);
       }
       // 改了时间/日期/提醒设置后，旧触发记录与稍后提醒作废，新时间到点仍会提醒；正在弹的提醒也一起收起
@@ -485,6 +497,7 @@ function registerIpc() {
       const rec = Object.assign({ doneDates: [], createdAt: now }, patch, { updatedAt: now });
       rec.id = 'e-' + now.toString(36) + Math.random().toString(36).slice(2, 6);
       rec.sound = rec.sound !== false;
+      rec.soundLead = soundLeadOf(rec);
       delete rec.demo;
       list.push(rec);
       // 修改了时间/日期后，旧的触发记录作废，保证新时间能重新提醒
@@ -563,8 +576,9 @@ function registerIpc() {
         // 之前因此出现过「已还原但尺寸仍是全屏」；等系统真正还原后再把位置和尺寸钉到位
         const place = () => {
           if (win.isDestroyed()) return;
-          // 若期间 move 已更新过 st，这里就以最新位置落位
-          win.setBounds({ x: st.x, y: st.y, width: st.w, height: st.h }, false);
+          // 用 lx/ly（拖动中实时更新的最新位置）而不是初始 x/y：若 unmaximize 还没真正完成时
+          // 已经收到了 move，等还原完成后再按最新位置落位，避免“还原后又弹回原位”
+          win.setBounds({ x: st.lx, y: st.ly, width: st.w, height: st.h }, false);
         };
         win.unmaximize();
         if (win.isMaximized()) win.once('unmaximize', place); else place();
@@ -580,7 +594,19 @@ function registerIpc() {
       win.setBounds({ x: nx, y: ny, width: dragState.w, height: dragState.h }, false);
     } else if (phase === 'end') {
       if (!dragState || dragState.win !== win) return;
+      const st = dragState;
       dragState = null;
+      // 部分窗口管理器（如 KWin 最大化还原动画期间）会吞掉过渡中的 setBounds：
+      // 松手后若窗口还没落到最后一次拖动的位置，补几次直到落位（用户又开始新拖动就放弃）
+      const settle = (tries) => {
+        if (win.isDestroyed()) return;
+        if (dragState && dragState.win === win) return;
+        const cur = win.getBounds();
+        if (cur.x === st.lx && cur.y === st.ly && cur.width === st.w && cur.height === st.h) return;
+        win.setBounds({ x: st.lx, y: st.ly, width: st.w, height: st.h }, false);
+        if (tries > 0) setTimeout(() => settle(tries - 1), 130);
+      };
+      setTimeout(() => settle(3), 90);
       const b = win.getBounds();
       if (win === noteWin) { store.data.settings.pos = { x: b.x, y: b.y }; persist(); }
     }

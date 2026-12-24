@@ -37,6 +37,7 @@ app.whenReady().then(async () => {
   const js = (w, code) => w.webContents.executeJavaScript(code);
   const click = (w, sel) => js(w, `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; el.click(); return true; })()`);
   const setVal = (w, sel, val) => js(w, `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; el.value = ${JSON.stringify(val)}; el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  const setSel = (w, sel, val) => js(w, `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; el.value = ${JSON.stringify(val)}; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   const getState = w => js(w, 'window.api.getState()');
   const noteWin = wins().noteWin, mainWin = wins().mainWin;
   const store = __debug.getStore();
@@ -350,6 +351,38 @@ app.whenReady().then(async () => {
     check('快速记录：保存后声音提醒开关复位为开启', await js(mainWin, "document.getElementById('q-sound').checked === true && !document.getElementById('q-sound').disabled"));
     if (qm) { await js(mainWin, `window.api.removeEvent(${JSON.stringify(qm.id)})`); await wait(300); }
 
+    // 快速记录：声音提醒提前时间可选 / 保存 / 复位 / 禁用联动
+    check('快速记录：声音提醒提前时间可选 5/10/15/30/60/120 分钟，默认 30 分钟', await js(mainWin, "(() => { const s = document.getElementById('q-soundLead'); return !!s && s.value === '30' && Array.from(s.options).map(o => o.value).join(',') === '5,10,15,30,60,120' && !s.disabled; })()"));
+    await setSel(mainWin, '#q-soundLead', '15');
+    await wait(120);
+    check('快速记录：改提前时间为 15 分钟后提示同步更新', (await js(mainWin, "document.getElementById('q-soundHint').textContent")).includes('开始前 15 分钟响铃'));
+    await setVal(mainWin, '#q-remind', '30');
+    await setVal(mainWin, '#q-date', today);
+    await setVal(mainWin, '#q-start', '2100');
+    await setVal(mainWin, '#q-end', '2110');
+    await setVal(mainWin, '#q-title', 'E2E响铃提前');
+    await click(mainWin, '#quickSave');
+    await wait(400);
+    s3 = await getState(mainWin);
+    const ql = s3.events.find(e => e.title === 'E2E响铃提前');
+    check('快速记录：保存声音提前时间为 15 分钟', !!ql && ql.sound === true && ql.soundLead === 15 && ql.remind === 30, ql && JSON.stringify({ sound: ql.sound, soundLead: ql.soundLead, remind: ql.remind }));
+    check('快速记录：保存成功提示含所选提前时间', (await js(mainWin, "document.querySelector('#quickForm .tip').textContent")).includes('开始前 15 分钟响铃'));
+    check('快速记录：保存后提前时间复位为 30 分钟', await js(mainWin, "document.getElementById('q-soundLead').value === '30' && document.getElementById('q-soundHint').textContent.includes('30 分钟')"));
+    check('列表里声音标记提示所选提前时间', await (async () => {
+      await click(mainWin, '.nav-item[data-view="all"]'); await wait(300);
+      const title = await js(mainWin, `(() => { const c = [...document.querySelectorAll('.li-card')].find(x => x.textContent.includes('E2E响铃提前')); const b = c && c.querySelector('.li-bell'); return b ? b.title : ''; })()`);
+      await click(mainWin, '.nav-item[data-view="today"]'); await wait(250);
+      return title.includes('开始前 15 分钟响铃');
+    })());
+    // 关闭声音提醒后提前时间选择禁用；提醒选“不提醒”也禁用
+    await js(mainWin, "(() => { const el = document.getElementById('q-sound'); el.checked = false; el.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await wait(100);
+    check('快速记录：关闭声音提醒时提前时间选择置灰', await js(mainWin, "document.getElementById('q-soundLead').disabled && document.getElementById('q-leadRow').classList.contains('off') && document.getElementById('q-soundHint').textContent.includes('已关闭')"));
+    await js(mainWin, "(() => { const el = document.getElementById('q-sound'); el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await wait(100);
+    check('快速记录：重新打开声音提醒后提前时间恢复可用', await js(mainWin, "!document.getElementById('q-soundLead').disabled && !document.getElementById('q-leadRow').classList.contains('off')"));
+    if (ql) { await js(mainWin, `window.api.removeEvent(${JSON.stringify(ql.id)})`); await wait(300); }
+
     /* ================= 3d. 新增 / 编辑 / 删除弹窗 ================= */
     section('弹窗：校验 / 冲突预警 / 编辑 / 二次确认删除');
     await click(mainWin, '#btnNew');
@@ -357,6 +390,7 @@ app.whenReady().then(async () => {
     check('新增弹窗打开', !(await js(mainWin, "document.getElementById('mask').classList.contains('hidden')")));
     eq('新增弹窗标题', await js(mainWin, "document.getElementById('dgTitle').textContent"), '新增工作安排');
     check('弹窗：声音提醒默认开启并说明每 3 分钟再提醒', await js(mainWin, "document.getElementById('d-sound').checked && !document.getElementById('d-sound').disabled && document.getElementById('d-soundHint').textContent.includes('每 3 分钟再提醒')"));
+    check('弹窗：声音提醒提前时间可选且默认 30 分钟', await js(mainWin, "(() => { const s = document.getElementById('d-soundLead'); return !!s && s.value === '30' && !s.disabled && Array.from(s.options).map(o => o.value).join(',') === '5,10,15,30,60,120'; })()"));
     await setVal(mainWin, '#d-date', '2026-02-31');
     await setVal(mainWin, '#d-start', '09:00');
     await setVal(mainWin, '#d-end', '10:00');
@@ -381,11 +415,14 @@ app.whenReady().then(async () => {
     await wait(150);
     check('弹窗拦截空标题', (await js(mainWin, "document.getElementById('dgErr').textContent")).includes('不能为空'));
 
-    // 正常新增（选 12-25 不冲突）
+    // 正常新增（选 12-25 不冲突，声音提前 10 分钟）
     await setVal(mainWin, '#d-date', '2026-12-25');
     await setVal(mainWin, '#d-start', '0900');
     await setVal(mainWin, '#d-end', '1000');
     await setVal(mainWin, '#d-title', 'E2E弹窗事项');
+    await setSel(mainWin, '#d-soundLead', '10');
+    await wait(100);
+    check('弹窗：改提前时间为 10 分钟后提示同步更新', (await js(mainWin, "document.getElementById('d-soundHint').textContent")).includes('开始前 10 分钟响铃'));
     await click(mainWin, '#dgSave');
     await wait(400);
     check('新增弹窗保存后关闭', await js(mainWin, "document.getElementById('mask').classList.contains('hidden')"));
@@ -393,6 +430,7 @@ app.whenReady().then(async () => {
     const dlgEv = s4.events.find(e => e.title === 'E2E弹窗事项');
     check('弹窗新增已入库且时间规范', dlgEv && dlgEv.date === '2026-12-25' && dlgEv.start === '09:00' && dlgEv.end === '10:00', dlgEv && `${dlgEv.date} ${dlgEv.start}-${dlgEv.end}`);
     check('弹窗新增默认把声音提醒存为开启', dlgEv && dlgEv.sound === true, dlgEv && String(dlgEv.sound));
+    check('弹窗新增保存声音提前时间为 10 分钟', dlgEv && dlgEv.soundLead === 10, dlgEv && String(dlgEv.soundLead));
 
     // 编辑
     await click(mainWin, '.nav-item[data-view="all"]');
@@ -402,12 +440,15 @@ app.whenReady().then(async () => {
     await wait(250);
     eq('点卡片打开编辑弹窗', await js(mainWin, "document.getElementById('dgTitle').textContent"), '编辑工作安排');
     check('编辑回填原内容', (await js(mainWin, "document.getElementById('d-title').value")) === 'E2E弹窗事项');
+    check('编辑弹窗回填已保存的声音提前时间（10 分钟）并同步提示', await js(mainWin, "document.getElementById('d-soundLead').value === '10' && document.getElementById('d-soundHint').textContent.includes('开始前 10 分钟响铃')"));
     await setVal(mainWin, '#d-remind', '0');
     await wait(100);
     check('弹窗：提醒选“不提醒”时声音开关置灰并说明', await js(mainWin, "document.getElementById('d-sound').disabled && document.getElementById('d-soundRow').classList.contains('off') && document.getElementById('d-soundHint').textContent.includes('不提醒')"));
+    check('弹窗：提醒选“不提醒”时提前时间选择也置灰', await js(mainWin, "document.getElementById('d-soundLead').disabled && document.getElementById('d-leadRow').classList.contains('off')"));
     await setVal(mainWin, '#d-remind', '30');
     await wait(100);
     check('弹窗：提醒改回后声音开关恢复可用', await js(mainWin, "!document.getElementById('d-sound').disabled && !document.getElementById('d-soundRow').classList.contains('off') && document.getElementById('d-soundHint').textContent.includes('每 3 分钟再提醒')"));
+    check('弹窗：提醒改回后提前时间选择恢复可用', await js(mainWin, "!document.getElementById('d-soundLead').disabled && !document.getElementById('d-leadRow').classList.contains('off')"));
     await js(mainWin, "document.getElementById('d-sound').checked = false");
     await setVal(mainWin, '#d-title', 'E2E弹窗事项改');
     await click(mainWin, '#dgSave');
@@ -415,6 +456,7 @@ app.whenReady().then(async () => {
     s4 = await getState(mainWin);
     check('编辑保存成功（同 id 更新）', s4.events.filter(e => e.id === idDlg).length === 1 && s4.events.find(e => e.id === idDlg).title === 'E2E弹窗事项改');
     check('编辑弹窗关闭声音提醒后保存为 sound=false', s4.events.find(e => e.id === idDlg).sound === false);
+    check('编辑后声音提前时间仍保留为 10 分钟', s4.events.find(e => e.id === idDlg).soundLead === 10);
 
     // 删除需二次确认
     await click(mainWin, '.nav-item[data-view="all"]');
@@ -422,6 +464,7 @@ app.whenReady().then(async () => {
     await js(mainWin, `document.querySelector('.li-card[data-id="${idDlg}"]').click()`);
     await wait(250);
     check('重新打开编辑弹窗：声音提醒保持为关闭', await js(mainWin, "!document.getElementById('d-sound').checked && !document.getElementById('d-sound').disabled"));
+    check('重新打开编辑弹窗：声音关闭时提前时间选择也禁用', await js(mainWin, "document.getElementById('d-soundLead').disabled && document.getElementById('d-leadRow').classList.contains('off')"));
     await click(mainWin, '#dgDelete');
     await wait(150);
     eq('第一次点删除只进入确认态', await js(mainWin, "document.getElementById('dgDelete').textContent"), '再点一次确认删除');
@@ -789,6 +832,85 @@ app.whenReady().then(async () => {
       rs = await ringOf(tw);
       check('编辑正在响铃的任务：弹窗收起、铃声停止、旧触发记录清空', !tw.isVisible() && !!rs && rs.paused === true && rs.timer === false && rs.uiRinging === false && !Object.keys(store.data.fired).some(k => k.startsWith('t-ring-edit|')), JSON.stringify(rs));
       store.data.events = store.data.events.filter(e => e.id !== 't-ring-edit');
+
+      /* ---------- 4.6.9 每条任务的声音提醒提前时间可自定义 ---------- */
+      section('声音提醒提前时间：每条任务可设 5 分钟 / 15 分钟 / 1 小时 / 2 小时等');
+
+      // a) 提前 45 分钟：距开始 40 分钟（默认 30 分钟窗口之外）就响铃
+      await resetReminders();
+      const sl1 = at(40), sl1e = at(70);
+      store.data.events.push(mkRingEv('t-lead45', sl1, sl1e, { soundLead: 45 }));
+      const sl1Key = `t-lead45|${sl1.d}|${sl1.hm}`, sl1Sound = sl1Key + '|sound';
+      __debug.checkReminders();
+      await wait(1000);
+      tw = wins().toastWin;
+      rs = await ringOf(tw);
+      check('声音提前 45 分钟：距开始 40 分钟就弹窗并响铃', !!store.data.fired[sl1Sound] && !!store.data.fired[sl1Key] && tw.isVisible() && __debug.getToastKey() === sl1Sound && !!rs && rs.ring === true && rs.paused === false && rs.plays === 1, JSON.stringify(rs));
+      await click(tw, '[data-a="close"]');
+      await wait(400);
+
+      // b) 提前 10 分钟 + 弹窗提前 30 分钟：距开始 20 分钟只弹窗不响铃
+      await resetReminders();
+      const sl2 = at(20), sl2e = at(50);
+      store.data.events.push(mkRingEv('t-lead10-early', sl2, sl2e, { soundLead: 10 }));
+      const sl2Key = `t-lead10-early|${sl2.d}|${sl2.hm}`, sl2Sound = sl2Key + '|sound';
+      __debug.checkReminders();
+      await wait(900);
+      tw = wins().toastWin;
+      rs = await ringOf(tw);
+      check('提前 10 分钟响铃：距开始 20 分钟只弹窗不响铃（还没进 10 分钟窗口）', !!store.data.fired[sl2Key] && !store.data.fired[sl2Sound] && tw.isVisible() && __debug.getToastKey() === sl2Key && !!rs && rs.ring === false && rs.paused === true && rs.plays === 0, JSON.stringify(rs));
+      await click(tw, '[data-a="close"]');
+      await wait(400);
+
+      // c) 提前 10 分钟：距开始 8 分钟进入窗口 → 弹窗并响铃
+      await resetReminders();
+      const sl3 = at(8), sl3e = at(40);
+      store.data.events.push(mkRingEv('t-lead10', sl3, sl3e, { soundLead: 10 }));
+      const sl3Key = `t-lead10|${sl3.d}|${sl3.hm}`, sl3Sound = sl3Key + '|sound';
+      __debug.checkReminders();
+      await wait(1000);
+      tw = wins().toastWin;
+      rs = await ringOf(tw);
+      check('声音提前 10 分钟：距开始 8 分钟进入窗口后弹窗并响铃', !!store.data.fired[sl3Sound] && !!store.data.fired[sl3Key] && tw.isVisible() && __debug.getToastKey() === sl3Sound && !!rs && rs.ring === true && rs.paused === false, JSON.stringify(rs));
+      await click(tw, '[data-a="close"]');
+      await wait(400);
+
+      // d) 提前 2 小时 + 弹窗提前 30 分钟：距开始 90 分钟就响铃，之后 30 分钟不再重复弹
+      await resetReminders();
+      const sl4 = at(90), sl4e = at(120);
+      store.data.events.push(mkRingEv('t-lead120', sl4, sl4e, { remind: 30, soundLead: 120 }));
+      const sl4Key = `t-lead120|${sl4.d}|${sl4.hm}`, sl4Sound = sl4Key + '|sound';
+      __debug.checkReminders();
+      await wait(1000);
+      tw = wins().toastWin;
+      rs = await ringOf(tw);
+      check('声音提前 2 小时：距开始 90 分钟就弹窗并响铃', !!store.data.fired[sl4Sound] && !!store.data.fired[sl4Key] && tw.isVisible() && __debug.getToastKey() === sl4Sound && !!rs && rs.ring === true && rs.paused === false, JSON.stringify(rs));
+      await click(tw, '[data-a="close"]');
+      await wait(400);
+      const sf4 = store.data.fired[sl4Sound];
+      __debug.checkReminders();
+      await wait(350);
+      check('提前 2 小时响铃后，更晚的提前 30 分钟不会重复弹窗', !tw.isVisible() && store.data.fired[sl4Sound] === sf4);
+
+      // e) 保存时规范化：非法值按 30、过大限制 24 小时
+      await resetReminders();
+      const mkLeadSave = (extra) => js(mainWin, `window.api.saveEvent(Object.assign({ date: ${JSON.stringify(today)}, start: '23:50', end: '23:55', title: 'E2E提前量规范化', loc: '', type: '其他', remind: 30, sound: true, repeat: 'none', note: '' }, ${JSON.stringify(extra)}))`);
+      await mkLeadSave({ soundLead: 'abc' });
+      await wait(250);
+      let leadEv = (await getState(mainWin)).events.find(e => e.title === 'E2E提前量规范化');
+      check('非法提前时间保存时按默认 30 分钟处理', leadEv && leadEv.soundLead === 30, leadEv && String(leadEv.soundLead));
+      await js(mainWin, `window.api.saveEvent(${JSON.stringify(Object.assign({}, leadEv, { soundLead: 99999 }))})`);
+      await wait(250);
+      leadEv = (await getState(mainWin)).events.find(e => e.title === 'E2E提前量规范化');
+      check('过大的提前时间限制为 24 小时（1440 分钟）', leadEv && leadEv.soundLead === 1440, leadEv && String(leadEv.soundLead));
+      await js(mainWin, `window.api.saveEvent(${JSON.stringify(Object.assign({}, leadEv, { soundLead: -5 }))})`);
+      await wait(250);
+      leadEv = (await getState(mainWin)).events.find(e => e.title === 'E2E提前量规范化');
+      check('负数提前时间保存时按默认 30 分钟处理', leadEv && leadEv.soundLead === 30, leadEv && String(leadEv.soundLead));
+      await js(mainWin, `window.api.saveEvent(${JSON.stringify(Object.assign({}, leadEv, { soundLead: 7 }))})`);
+      await wait(250);
+      leadEv = (await getState(mainWin)).events.find(e => e.title === 'E2E提前量规范化');
+      check('自定义提前时间（7 分钟）原样保存', leadEv && leadEv.soundLead === 7, leadEv && String(leadEv.soundLead));
 
       // 清理
       store.data.events.length = 0;

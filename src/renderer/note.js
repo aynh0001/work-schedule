@@ -221,7 +221,7 @@
     await window.api.saveEvent({
       date: day, start: s, end: e, title,
       loc: $('#a-loc').value.trim(),
-      type: guessType(title), remind: 30, sound: true, repeat: 'none', note: '', source: '便签'
+      type: guessType(title), remind: 30, sound: true, soundLead: 30, repeat: 'none', note: '', source: '便签'
     });
     $('#a-save').textContent = '记下';
     closeAdd();

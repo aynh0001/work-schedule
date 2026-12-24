@@ -139,6 +139,18 @@
           <input type="checkbox" id="q-sound" checked>
           <span class="sr-slider"></span>
         </label>
+        <div class="lead-row" id="q-leadRow">
+          <span>响铃提前</span>
+          <select class="lr-sel" id="q-soundLead" title="声音提醒提前多久开始响铃">
+            <option value="5">5 分钟</option>
+            <option value="10">10 分钟</option>
+            <option value="15">15 分钟</option>
+            <option value="30" selected>30 分钟</option>
+            <option value="60">1 小时</option>
+            <option value="120">2 小时</option>
+          </select>
+          <span>开始</span>
+        </div>
         <button class="btn-save" id="quickSave">保存到日程</button>
         <div class="tip">保存后自动插入当天时间轴；若与其他安排时间重叠，会先提示你确认。</div>
       </div>
@@ -190,6 +202,18 @@
         <input type="checkbox" id="d-sound" checked>
         <span class="sr-slider"></span>
       </label>
+      <div class="lead-row" id="d-leadRow">
+        <span>响铃提前</span>
+        <select class="lr-sel" id="d-soundLead" title="声音提醒提前多久开始响铃">
+          <option value="5">5 分钟</option>
+          <option value="10">10 分钟</option>
+          <option value="15">15 分钟</option>
+          <option value="30" selected>30 分钟</option>
+          <option value="60">1 小时</option>
+          <option value="120">2 小时</option>
+        </select>
+        <span>开始</span>
+      </div>
       <div class="row2">
         <div class="field"><label>开始时间</label><input class="inp" type="text" id="d-start" placeholder="14:00"></div>
         <div class="field"><label>结束时间</label><input class="inp" type="text" id="d-end" placeholder="16:00"></div>

@@ -13,7 +13,7 @@ function seedEvents() {
   const D = n => dateStr(addDays(t0, n));
   const mk = (o) => Object.assign({
     id: 'seed-' + Math.random().toString(36).slice(2, 9),
-    loc: '', type: '其他', note: '', remind: 30, sound: true, repeat: 'none',
+    loc: '', type: '其他', note: '', remind: 30, sound: true, soundLead: 30, repeat: 'none',
     source: '示例', doneDates: [], demo: true, createdAt: Date.now()
   }, o);
 

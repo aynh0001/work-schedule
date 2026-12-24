@@ -5,9 +5,33 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const HOUR_PX = 50;
   const TYPE_LIST = ['值班', '会议', '现场支持', '对接沟通', '其他'];
-  const SOUND_LEAD_MIN = 30;       // 声音提醒：开始前 30 分钟响铃（与主进程一致）
+  const SOUND_LEAD_MIN = 30;       // 声音提醒默认提前量（与主进程一致，每条任务可单独设置）
+  const SOUND_LEAD_MAX = 1440;     // 声音提前量最多 24 小时
+  const SOUND_LEAD_OPTIONS = [5, 10, 15, 30, 60, 120];
   const SOUND_REPEAT_MIN = 3;      // 没点完成时每隔 3 分钟再提醒（与主进程一致）
   const BELL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
+
+  /* 声音提醒提前量：规范化 + 显示文案（30 → "30 分钟"，60 → "1 小时"） */
+  function normLead(v) {
+    const n = Math.round(Number(v));
+    if (!Number.isFinite(n) || n <= 0) return SOUND_LEAD_MIN;
+    return Math.min(SOUND_LEAD_MAX, n);
+  }
+  function leadLabel(min) {
+    const n = normLead(min);
+    if (n >= 60 && n % 60 === 0) return `${n / 60} 小时`;
+    return `${n} 分钟`;
+  }
+  function setLeadSelect(sel, v) {
+    if (!sel) return;
+    const n = normLead(v);
+    if (!Array.from(sel.options).some(o => Number(o.value) === n)) {
+      const o = document.createElement('option');
+      o.value = String(n); o.textContent = leadLabel(n);
+      sel.appendChild(o);
+    }
+    sel.value = String(n);
+  }
 
   let state = { events: [], settings: {} };
   let view = 'today';
@@ -19,6 +43,7 @@
   let dlgArmed = false;
   let delArmed = false;
   let quickArmed = false;
+  let quickTipTimer = null;
   let dlgDate = null;
 
   /* ================= 日期/时间格式化 ================= */
@@ -306,7 +331,7 @@
         <div class="li-t">${esc(ev.title)}</div>
         ${sub ? `<div class="li-s">${esc(sub)}</div>` : ''}
       </div>
-      ${ev.remind && ev.sound !== false ? `<span class="li-bell" title="声音提醒：开始前 ${SOUND_LEAD_MIN} 分钟响铃，未完成每 ${SOUND_REPEAT_MIN} 分钟再提醒">${BELL_SVG}</span>` : ''}
+      ${ev.remind && ev.sound !== false ? `<span class="li-bell" title="声音提醒：开始前 ${leadLabel(ev.soundLead)}响铃，未完成每 ${SOUND_REPEAT_MIN} 分钟再提醒">${BELL_SVG}</span>` : ''}
       <span class="li-type">${esc(ev.type || '其他')}</span>
       ${badge}
     </div>`;
@@ -422,21 +447,27 @@
     render();
   }
 
-  /* ================= 声音提醒开关（快速记录 q / 弹窗 d 共用） ================= */
+  /* ================= 声音提醒开关 + 提前时间（快速记录 q / 弹窗 d 共用） ================= */
   function syncSoundRow(prefix) {
     const remind = $('#' + prefix + '-remind');
     const cb = $('#' + prefix + '-sound');
     const row = $('#' + prefix + '-soundRow');
     const hint = $('#' + prefix + '-soundHint');
+    const leadSel = $('#' + prefix + '-soundLead');
+    const leadRow = $('#' + prefix + '-leadRow');
     if (!remind || !cb || !row || !hint) return;
     const lead = Number(remind.value);
     const noRemind = !lead;
+    const off = noRemind || !cb.checked;
+    const soundLead = leadSel ? normLead(leadSel.value) : SOUND_LEAD_MIN;
     cb.disabled = noRemind;
     row.classList.toggle('off', noRemind);
     row.title = noRemind ? '提醒设为「不提醒」时不会响铃' : '';
+    if (leadSel) leadSel.disabled = off;
+    if (leadRow) leadRow.classList.toggle('off', off);
     if (noRemind) hint.textContent = '已设为「不提醒」，不会响铃也不会弹窗';
-    else if (lead < SOUND_LEAD_MIN) hint.textContent = `30 分钟就响铃并弹窗，未完成每 ${SOUND_REPEAT_MIN} 分钟再提醒`;
-    else hint.textContent = `开始前 ${SOUND_LEAD_MIN} 分钟响铃，未完成每 ${SOUND_REPEAT_MIN} 分钟再提醒`;
+    else if (!cb.checked) hint.textContent = '已关闭：到点只弹窗，不响铃';
+    else hint.textContent = `开始前 ${leadLabel(soundLead)}响铃，未完成每 ${SOUND_REPEAT_MIN} 分钟再提醒`;
   }
 
   /* ================= 快速记录（右侧） ================= */
@@ -457,6 +488,7 @@
     $('#q-type').value = '其他';
     $('#q-remind').value = '30';
     $('#q-sound').checked = true;
+    setLeadSelect($('#q-soundLead'), SOUND_LEAD_MIN);
     syncSoundRow('q');
     quickArmed = false;
     $('#quickSave').textContent = '保存到日程';
@@ -467,6 +499,8 @@
   }
 
   function quickTip(msg, isErr) {
+    // 新提示出现时取消上一次安排的“恢复默认提示”定时器，避免旧定时器把新提示覆盖掉
+    if (quickTipTimer) { clearTimeout(quickTipTimer); quickTipTimer = null; }
     const tip = document.querySelector('#quickForm .tip');
     tip.textContent = msg;
     tip.style.color = isErr ? '#c0393e' : '';
@@ -494,12 +528,14 @@
 
     const remVal = Number($('#q-remind').value);
     const sndOn = $('#q-sound').checked;
+    const sndLead = normLead($('#q-soundLead').value);
     await window.api.saveEvent({
       date, start: s, end: e, title,
       loc: $('#q-loc').value.trim(),
       type: $('#q-type').value,
       remind: remVal,
       sound: sndOn,
+      soundLead: sndLead,
       repeat: 'none', note: '', source: '快速记录'
     });
     $('#quickSave').textContent = '保存到日程';
@@ -507,9 +543,12 @@
     if (date !== dayDate && view === 'today') { dayDate = date; }
     if (view === 'today' || view === 'all') render();
     const okTip = !remVal ? '已记好 ✓ 设为不提醒：不会弹窗也不会响铃'
-      : (sndOn ? `已记好 ✓ 开始前 ${SOUND_LEAD_MIN} 分钟响铃，未完成每 ${SOUND_REPEAT_MIN} 分钟再提醒` : '已记好 ✓ 到点会弹窗提醒你（不响铃）');
+      : (sndOn ? `已记好 ✓ 开始前 ${leadLabel(sndLead)}响铃，未完成每 ${SOUND_REPEAT_MIN} 分钟再提醒` : '已记好 ✓ 到点会弹窗提醒你（不响铃）');
     quickTip(okTip);
-    setTimeout(() => { if (!quickArmed) quickTip('保存后自动插入当天时间轴；若与其他安排时间重叠，会先提示你确认。'); }, 2600);
+    quickTipTimer = setTimeout(() => {
+      quickTipTimer = null;
+      if (!quickArmed) quickTip('保存后自动插入当天时间轴；若与其他安排时间重叠，会先提示你确认。');
+    }, 2600);
   }
 
   /* ================= 弹窗 ================= */
@@ -549,6 +588,7 @@
       $('#d-note').value = '';
     }
     $('#d-sound').checked = ev ? ev.sound !== false : true;
+    setLeadSelect($('#d-soundLead'), ev ? ev.soundLead : SOUND_LEAD_MIN);
     syncSoundRow('d');
     mask.classList.remove('hidden');
     checkDialogConflict();
@@ -604,6 +644,7 @@
       repeat: $('#d-repeat').value,
       remind: Number($('#d-remind').value),
       sound: $('#d-sound').checked,
+      soundLead: normLead($('#d-soundLead').value),
       note: $('#d-note').value.trim()
     };
     await window.api.saveEvent(payload);
@@ -641,9 +682,11 @@
       });
     });
     $('#q-title').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); quickSave(); } });
-    // 提醒选「不提醒」时，声音提醒开关置灰并说明不会响铃
+    // 提醒选「不提醒」时，声音提醒开关置灰并说明不会响铃；切换开关 / 提前时间时同步提示与禁用状态
     ['input', 'change'].forEach(evt => $('#q-remind').addEventListener(evt, () => syncSoundRow('q')));
     ['input', 'change'].forEach(evt => $('#d-remind').addEventListener(evt, () => syncSoundRow('d')));
+    ['q-sound', 'q-soundLead'].forEach(id => $('#' + id).addEventListener('change', () => syncSoundRow('q')));
+    ['d-sound', 'd-soundLead'].forEach(id => $('#' + id).addEventListener('change', () => syncSoundRow('d')));
 
     $('#noteToggle').addEventListener('click', () => window.api.setSettings({ noteVisible: !(state.settings.noteVisible !== false) }));
     $('#clearDemo').addEventListener('click', () => window.api.clearDemo());
